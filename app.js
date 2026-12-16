@@ -158,8 +158,6 @@ function metrics(date = ui.date) {
   const rawTarget = tdee - (losing ? p.deficit : gaining ? -300 : 0);
   const target = Math.max(0, rawTarget);
   const proteinG = 1.6 * w;
-  const fatG = target * 0.28 / 9;
-  const carbG = Math.max(0, (target - proteinG * 4 - fatG * 9) / 4);
   let bmiClass;
   if (bmi < 18.5) bmiClass = ['Zayıf', 'warn'];
   else if (bmi < 25) bmiClass = ['Normal', 'good'];
@@ -171,7 +169,7 @@ function metrics(date = ui.date) {
     w, bmr, bmrHB, tdee, bmi, bmiClass, bodyFat, leanMass: w * (1 - bodyFat / 100),
     idealMin: 18.5 * hm * hm, idealMax: 24.9 * hm * hm, devine: (male ? 50 : 45.5) + 2.3 * (h / 2.54 - 60),
     minCal, target, plannedDeficit: tdee - target,
-    proteinG, fatG, carbG, waterL: w * 0.035, fiberG: target / 1000 * 14, losing, gaining,
+    proteinG, waterL: w * 0.035, fiberG: tdee / 1000 * 14, losing, gaining,
   };
 }
 
@@ -334,7 +332,7 @@ function chartWidth() { return Math.round(clamp((app.clientWidth || 360) - (isDe
 
 function intakeChart(dates) {
   const W = chartWidth(), H = 220, L = 40, R = 6, T = 12, B = 26;
-  const data = dates.map(d => ({ d, kcal: dayTotals(getDay(d)).kcal, burn: dayTotals(getDay(d)).burn, target: metrics(d).target }));
+  const data = dates.map(d => { const t = dayTotals(getDay(d)); return { d, kcal: t.kcal, burn: t.burn, target: metrics(d).tdee + t.burn }; });
   const max = Math.max(1, ...data.map(x => Math.max(x.kcal, x.target))) * 1.1;
   const bw = (W - L - R) / data.length;
   const y = v => T + (H - T - B) * (1 - v / max);
@@ -342,7 +340,7 @@ function intakeChart(dates) {
   [0, 0.5, 1].forEach(k => { const v = max * k / 1.1; s += `<line class="ch-grid" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/><text class="ch-label" x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${fmt(v)}</text>`; });
   data.forEach((x, i) => {
     const x0 = L + i * bw;
-    if (x.kcal > 0) s += `<rect class="ch-bar ${x.kcal > x.target ? 'over' : ''}" x="${x0 + bw * 0.16}" y="${y(x.kcal)}" width="${bw * 0.68}" height="${y(0) - y(x.kcal)}" rx="${Math.min(5, bw * 0.2)}"><title>${prettyDate(x.d, { day: 'numeric', month: 'short' })}: ${fmt(x.kcal)} kcal alındı, ${fmt(x.burn)} kcal yakıldı</title></rect>`;
+    if (x.kcal > 0) s += `<rect class="ch-bar ${x.kcal > x.target ? 'over' : ''}" x="${x0 + bw * 0.16}" y="${y(x.kcal)}" width="${bw * 0.68}" height="${y(0) - y(x.kcal)}" rx="${Math.min(5, bw * 0.2)}"><title>${prettyDate(x.d, { day: 'numeric', month: 'short' })}: ${fmt(x.kcal)} kcal alındı, gereken ${fmt(x.target)} kcal, açık ${signed(x.target - x.kcal)} kcal</title></rect>`;
     s += `<line class="ch-target" x1="${x0 + bw * 0.08}" x2="${x0 + bw * 0.92}" y1="${y(x.target)}" y2="${y(x.target)}" stroke-width="2" stroke-dasharray="3 3"/>`;
     s += `<text class="ch-label" x="${x0 + bw / 2}" y="${H - 8}" text-anchor="middle">${new Date(x.d + 'T12:00:00').getDate()}</text>`;
   });
@@ -419,30 +417,40 @@ function viewToday() {
 }
 
 function heroHtml(m, t) {
-  const remaining = m.target - t.kcal, over = remaining < 0;
+  // Kalori hedefi yok: ölçüt "alman gereken" (metabolizma + egzersiz) ile aldığın arasındaki açık; hedef kilo.
+  const p = state.profile, need = m.tdee + t.burn, deficit = need - t.kcal, over = deficit < 0;
+  const hasFood = getDay(ui.date).foods.length > 0;
   const size = isDesktop() ? 176 : 156, r = size / 2 - 11, c = 2 * Math.PI * r;
-  const pct = clamp(t.kcal / m.target, 0, 1);
-  const macro = (name, v, target) => `<div><div class="hm-label"><span>${name}</span></div>
-    <div class="hm-bar"><div style="width:${target > 0 ? clamp(v / target * 100, 0, 100) : 0}%"></div></div>
-    <div class="hm-val">${fmt(v)}<small> / ${fmt(target)} g</small></div></div>`;
-  return `<section class="hero ${over ? 'over' : ''}">
+  const pct = clamp(t.kcal / need, 0, 1);
+  const leftKg = m.w - p.targetWeight;
+  const kc = t.kcal || 1;
+  const macro = (name, val, frac) => `<div><div class="hm-label"><span>${name}</span></div>
+    <div class="hm-bar"><div style="width:${clamp(frac * 100, 0, 100)}%"></div></div>
+    <div class="hm-val">${val}</div></div>`;
+  return `<section class="hero ${hasFood && over ? 'over' : ''}">
     <div class="hero-top">
-      <div><div class="hello">Merhaba ${esc(state.profile.name)} 👋</div><div class="hero-date">${prettyDate(ui.date)}</div></div>
-      <div class="hero-pill">Hedef ${fmt(m.target)} kcal</div>
+      <div><div class="hello">Merhaba ${esc(p.name)} 👋</div><div class="hero-date">${prettyDate(ui.date)}</div></div>
+      <div class="hero-pill">🎯 ${fmt1(p.targetWeight)} kg${Math.abs(leftKg) >= 0.05 ? ` · ${fmt1(Math.abs(leftKg))} kg kaldı` : ''}</div>
     </div>
     <div class="hero-main">
-      <div class="hero-stat"><span>Alınan</span><b>${fmt(t.kcal)}</b><small>kcal</small></div>
+      <div class="hero-stat"><span>Aldığın</span><b>${fmt(t.kcal)}</b><small>kcal</small></div>
       <div class="ring" style="width:${size}px;height:${size}px">
         <svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">
           <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="rgba(255,255,255,.22)" stroke-width="13"/>
           <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="#fff" stroke-width="13" stroke-linecap="round"
             stroke-dasharray="${(c * pct).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 ${size / 2} ${size / 2})"/>
         </svg>
-        <div class="ring-center"><b>${fmt(Math.abs(remaining))}</b><span>${over ? 'kcal fazla' : 'kcal kaldı'}</span></div>
+        <div class="ring-center">${hasFood
+          ? `<b>${fmt(Math.abs(deficit))}</b><span>${over ? 'kcal fazla' : 'kcal açık'}</span><span class="ring-sub">≈ ${fmt(Math.abs(deficit) / KCAL_PER_KG * 1000)} g yağ</span>`
+          : '<b>—</b><span>yemek ekleyince<br>açık hesaplanır</span>'}</div>
       </div>
-      <div class="hero-stat"><span>Yakılan</span><b>${fmt(t.burn)}</b><small>kcal · ${fmt(t.minutes)} dk</small></div>
+      <div class="hero-stat"><span>Gereken</span><b>${fmt(need)}</b><small>kcal${t.burn ? ` · egzersiz +${fmt(t.burn)}` : ''}</small></div>
     </div>
-    <div class="hero-macros">${macro('Protein', t.p, m.proteinG)}${macro('Karbonhidrat', t.c, m.carbG)}${macro('Yağ', t.f, m.fatG)}</div>
+    <div class="hero-macros">
+      ${macro('Protein', `${fmt(t.p)}<small> / ${fmt(m.proteinG)} g</small>`, t.p / m.proteinG)}
+      ${macro('Karbonhidrat', `${fmt(t.c)} g<small> · %${fmt(t.c * 4 / kc * 100)}</small>`, t.c * 4 / kc)}
+      ${macro('Yağ', `${fmt(t.f)} g<small> · %${fmt(t.f * 9 / kc * 100)}</small>`, t.f * 9 / kc)}
+    </div>
   </section>`;
 }
 
@@ -458,7 +466,7 @@ const MEAL_PH = {
 function mealsHtml(m, day) {
   const total = day.foods.reduce((s, f) => s + f.kcal, 0);
   return `<section class="card">
-    <div class="card-head"><h3>Öğünler</h3><span class="badge">${fmt(total)} / ${fmt(m.target)} kcal</span></div>
+    <div class="card-head"><h3>Öğünler</h3><span class="badge">${fmt(total)} kcal</span></div>
     <div class="meals">${MEALS.map(meal => mealHtml(meal, m, day)).join('')}</div>
     <p class="muted small" style="margin:12px 2px 0">${settings.groqKey ? '✨ Yazdıkların Groq ile hesaplanır.' : 'Groq bağlı değil; yazdıkların uygulamadaki listeden hesaplanır.'} Enter'a basınca öğüne eklenir. Bir kaloriyi düzeltmek için üstüne dokun.</p>
   </section>`;
@@ -466,16 +474,13 @@ function mealsHtml(m, day) {
 
 function mealHtml(meal, m, day) {
   const items = day.foods.filter(f => f.meal === meal.id);
-  const sum = items.reduce((s, f) => s + f.kcal, 0), budget = m.target * meal.share;
+  const sum = items.reduce((s, f) => s + f.kcal, 0);
   const s = ui.mi[meal.id];
   return `<div class="meal" id="meal-${meal.id}">
     <div class="meal-head">
       <span class="meal-icon">${meal.icon}</span>
-      <div class="grow">
-        <div class="meal-title">${meal.name}</div>
-        <div class="meal-bar"><div class="${sum > budget * 1.1 ? 'over' : ''}" style="width:${clamp(sum / budget * 100, 0, 100)}%"></div></div>
-      </div>
-      <div class="meal-total"><b>${fmt(sum)}</b> <span class="pend" id="pend-${meal.id}">${pendingBadge(meal.id)}</span><small>/ ${fmt(budget)} kcal</small></div>
+      <div class="grow"><div class="meal-title">${meal.name}</div>${items.length ? `<div class="muted small">${items.length} kalem</div>` : ''}</div>
+      <div class="meal-total"><b>${fmt(sum)}</b> <span class="pend" id="pend-${meal.id}">${pendingBadge(meal.id)}</span><small>kcal</small></div>
     </div>
     ${items.length ? `<div class="entries">${items.map(f => `<div class="entry">
       <div class="grow"><div class="entry-name">${f.src === 'ai' ? '<span title="Yapay zekâ tahmini">✨</span> ' : ''}${esc(f.name)}</div>
@@ -571,7 +576,7 @@ function resultsHtml(m, day, t) {
       <div class="kpi"><div class="l">⚡ Alman gereken kalori</div><div class="v">${fmt(need)} <small>kcal</small></div>
         <div class="h">Kilonu korumak için. Metabolizman ${fmt(m.tdee)}${t.burn ? ` + egzersiz ${fmt(t.burn)}` : ''}</div></div>
       <div class="kpi"><div class="l">🍽️ Aldığın kalori</div><div class="v">${fmt(t.kcal)} <small>kcal</small></div>
-        <div class="h">Günlük hedefin ${fmt(m.target)} kcal</div></div>
+        <div class="h">${hasFood ? `Gerekenin %${fmt(t.kcal / need * 100)} kadarı` : 'Henüz yemek girilmedi'}</div></div>
       <div class="kpi ${cls}"><div class="l">🔥 Kalori açığı</div><div class="v">${hasFood ? `${signed(deficit)} <small>kcal</small>` : '—'}</div>
         <div class="h">${hasFood ? `${fmt(need)} gereken − ${fmt(t.kcal)} alınan` : 'Yemek ekleyince hesaplanır'}</div></div>
       <div class="kpi ${cls}"><div class="l">⚖️ ${!hasFood || deficit >= 0 ? 'Bugün yaktığın yağ' : 'Bugün depoladığın yağ'}</div><div class="v">${hasFood ? `${fmt(fatG)} <small>g</small>` : '—'}</div>
@@ -645,7 +650,7 @@ function chartsHtml(d) {
   const last14 = Array.from({ length: 14 }, (_, i) => addDays(d.today, i - 13));
   return `<div class="stack-16">
     <section class="card"><h3 style="margin-bottom:10px">Son 14 gün — alınan kalori</h3>${intakeChart(last14)}
-      <div class="legend"><span><i style="background:var(--brand)"></i>hedefin altında</span><span><i style="background:var(--orange)"></i>hedefin üstünde</span><span>- - - günlük hedef</span></div></section>
+      <div class="legend"><span><i style="background:var(--brand)"></i>gerekenin altında (açık)</span><span><i style="background:var(--orange)"></i>gerekenin üstünde</span><span>- - - alman gereken</span></div></section>
     <section class="card"><h3 style="margin-bottom:10px">Kilo değişimi</h3>${weightChart()}</section>
   </div>`;
 }
@@ -708,7 +713,8 @@ function viewProfile() {
       </section>
       <section class="card"><h3 style="margin-bottom:12px">Senin için hesaplananlar</h3>
         <div class="metrics">
-          ${met('🎯', 'Günlük kalori hedefi', `${fmt(m.target)} kcal`, m.losing ? `TDEE − ${fmt(m.plannedDeficit)} kcal → haftada ~${fmt2(m.plannedDeficit * 7 / KCAL_PER_KG)} kg` : 'Hedef kilona göre belirlendi.', 'hl')}
+          ${met('🎯', 'Hedef kilo', `${fmt1(p.targetWeight)} kg`, `Şu an ${fmt1(m.w)} kg · ${fmt1(Math.abs(m.w - p.targetWeight))} kg kaldı.`, 'hl')}
+          ${met('📉', 'Planladığın günlük açık', `${fmt(m.plannedDeficit)} kcal`, `Bu açıkla haftada ~${fmt2(m.plannedDeficit * 7 / KCAL_PER_KG)} kg. Sınır değil; yalnızca yemek girilmeyen günlerde tahmin için kullanılır.`)}
           ${met('🔥', 'Bazal metabolizma (BMR)', `${fmt(m.bmr)} kcal`, 'Hiç hareket etmeden yaktığın kalori (Mifflin-St Jeor).')}
           ${met('⚡', 'Günlük harcama (TDEE)', `${fmt(m.tdee)} kcal`, `BMR × ${String(p.activity).replace('.', ',')}. Kiloyu korumak için gereken.`)}
           ${met('🧮', 'BMR (Harris-Benedict)', `${fmt(m.bmrHB)} kcal`, 'Karşılaştırma için ikinci formül.')}
@@ -716,7 +722,6 @@ function viewProfile() {
           ${met('🧈', 'Tahmini yağ oranı', `%${fmt1(m.bodyFat)}`, 'VKİ, yaş ve cinsiyetten (Deurenberg); ±%4–5.')}
           ${met('💪', 'Yağsız kütle', `${fmt1(m.leanMass)} kg`, 'Kas, kemik, organ ve su.')}
           ${met('🥚', 'Protein ihtiyacı', `${fmt(m.proteinG)} g`, 'Kilo verirken kas korumak için 1,6 g/kg.')}
-          ${met('🍞', 'Karb. / Yağ', `${fmt(m.carbG)} / ${fmt(m.fatG)} g`, "Yağ kalorinin ~%28'i, kalanı karbonhidrat.")}
           ${met('💧', 'Su ihtiyacı', `${fmt1(m.waterL)} L`, 'Kilo başına ~35 ml.')}
           ${met('🥦', 'Lif hedefi', `${fmt(m.fiberG)} g`, '1000 kcal başına 14 g.')}
           ${met('🏁', 'Hedefe süre', weeks != null ? `~${fmt(weeks)} hafta` : '—', `Planlanan hızla ${fmt1(Math.abs(m.w - p.targetWeight))} kg için.`)}

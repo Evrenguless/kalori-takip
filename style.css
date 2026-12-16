@@ -253,6 +253,7 @@ textarea { resize: vertical; line-height: 1.4; }
 .ring-center { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; }
 .ring-center b { font-size: 32px; line-height: 1; letter-spacing: -.03em; }
 .ring-center span { font-size: 12px; opacity: .85; margin-top: 4px; }
+.ring-center .ring-sub { font-size: 11px; opacity: .75; margin-top: 2px; }
 .hero-macros { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; background: rgba(0, 0, 0, .1); border-radius: 16px; padding: 12px; }
 .hm-label { font-size: 12px; opacity: .9; display: flex; justify-content: space-between; }
 .hm-bar { height: 6px; background: rgba(255, 255, 255, .25); border-radius: 99px; margin: 6px 0 4px; overflow: hidden; }
