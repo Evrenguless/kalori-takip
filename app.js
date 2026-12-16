@@ -59,17 +59,40 @@ function loadJSON(key, def) {
 }
 const DEFAULT_STATE = { profile: null, days: {}, weights: [] };
 const DEFAULT_SETTINGS = { groqKey: '', model: '', visionModel: '', models: [] };
-let state = loadJSON(LS_KEY, DEFAULT_STATE);
+// Aynı cihazda birden fazla kişi: her kişinin verisi ayrı anahtarda, Groq ayarı ortak.
+// İlk kişi eski anahtarı ('default') kullanır; böylece önceki sürümün verisi korunur.
+const LS_PEOPLE = 'kaloriTakip.people';
+const stateKey = id => (id === 'default' ? LS_KEY : `${LS_KEY}.${id}`);
+let people = loadJSON(LS_PEOPLE, { active: 'default', list: [] });
+let state = loadJSON(stateKey(people.active), DEFAULT_STATE);
 let settings = loadJSON(LS_SETTINGS, DEFAULT_SETTINGS);
-const save = () => localStorage.setItem(LS_KEY, JSON.stringify(state));
+const savePeople = () => localStorage.setItem(LS_PEOPLE, JSON.stringify(people));
+function syncPerson() {
+  if (!state.profile) return;
+  const me = people.list.find(x => x.id === people.active);
+  if (me) me.name = state.profile.name; else people.list.push({ id: people.active, name: state.profile.name });
+  savePeople();
+}
+const save = () => { localStorage.setItem(stateKey(people.active), JSON.stringify(state)); syncPerson(); };
 const saveSettings = () => localStorage.setItem(LS_SETTINGS, JSON.stringify(settings));
+syncPerson();
 
 const ui = {
   tab: 'today', date: todayStr(), meal: guessMeal(),
   sheet: null, sheetMode: 'db', query: '', cat: '', picked: null,
   actId: 'w4', actMin: '', actSteps: '', wVal: '',
-  mi: {}, groqStatus: null, listeningMeal: null,
+  mi: {}, groqStatus: null, listeningMeal: null, prevPerson: null,
 };
+
+const AVATAR_COLORS = ['#1f9d55', '#7c4dff', '#e8590c', '#1c7ed6', '#d6336c', '#0ca678'];
+function avatarColor(id) { let h = 0; for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return AVATAR_COLORS[h % AVATAR_COLORS.length]; }
+const initial = name => (String(name || '?').trim()[0] || '?').toLocaleUpperCase('tr');
+function switchPerson(id) {
+  people.active = id; savePeople();
+  state = loadJSON(stateKey(id), DEFAULT_STATE);
+  ui.mi = {}; ui.date = todayStr(); ui.tab = state.profile ? 'today' : 'profile';
+  closeSheet(); render(); scrollTo(0, 0);
+}
 
 /* ============================================================
    Yardımcılar
@@ -362,6 +385,10 @@ function render() {
   document.getElementById('dateText').textContent = relDate(ui.date);
   document.getElementById('datePick').value = ui.date;
   document.getElementById('fab').classList.toggle('hidden', !(hasProfile && ui.tab === 'today'));
+  const pb = document.getElementById('personBtn');
+  pb.classList.toggle('hidden', !people.list.length);
+  const pname = state.profile?.name || 'Yeni kişi';
+  pb.innerHTML = `<span class="avatar" style="background:${avatarColor(people.active)}">${esc(initial(state.profile?.name || '+'))}</span><span class="pname">${esc(pname)}</span>`;
 
   if (ui.tab === 'today') app.innerHTML = viewToday();
   else if (ui.tab === 'settings') app.innerHTML = viewSettings();
@@ -633,9 +660,11 @@ function profileForm() {
 
 function viewProfile() {
   if (!state.profile) {
+    const adding = people.list.length > 0;
     return `<div class="welcome">
-      <div class="welcome-hero"><div class="logo">🥗</div><h2>Kalori Takip'e hoş geldin</h2>
-        <p>Bilgilerini gir; bazal metabolizman, günlük harcaman ve sana özel kalori hedefin anında hesaplansın.</p></div>
+      <div class="welcome-hero"><div class="logo">${adding ? '👤' : '🥗'}</div><h2>${adding ? 'Yeni kişi ekle' : "Kalori Takip'e hoş geldin"}</h2>
+        <p>${adding ? 'Bu kişinin öğünleri, kilosu ve hedefleri diğerlerinden ayrı tutulur.' : 'Bilgilerini gir; bazal metabolizman, günlük harcaman ve sana özel kalori hedefin anında hesaplansın.'}</p>
+        ${adding ? '<button class="btn ghost" data-action="cancelAdd" style="margin-top:8px">← Vazgeç</button>' : ''}</div>
       <div class="features"><div><b>🔥</b>BMR &amp; TDEE</div><div><b>✨</b>Yapay zekâ ile kalori</div><div><b>📈</b>Hedef takibi</div></div>
       <section class="card">${profileForm()}</section></div>`;
   }
@@ -699,16 +728,16 @@ function viewSettings() {
           <label class="field full">Metin modeli${modelSel('groqModel', s.model, id => !/vision/.test(id))}</label>
           <label class="field full">Fotoğraf modeli${modelSel('groqVision', s.visionModel, id => /vision|llama-4/.test(id))}</label>
         </div>` : ''}
-        <p class="muted small" style="margin-top:12px">🔒 Anahtarın yalnızca bu cihazda saklanır ve sadece api.groq.com'a gönderilir. Yazdığın yemekler, fotoğraflar ve profil özetin (yaş, kilo, hedef) tahmin için Groq'a iletilir.</p>
+        <p class="muted small" style="margin-top:12px">🔒 Anahtar bu cihazdaki tüm kişiler için ortaktır, yalnızca bu cihazda saklanır ve sadece api.groq.com'a gönderilir. Yazdığın yemekler, fotoğraflar ve profil özetin (yaş, kilo, hedef) tahmin için Groq'a iletilir.</p>
       </section>
     </div>
     <div class="col-side">
       <section class="card"><h3 style="margin-bottom:6px">💾 Verilerin</h3>
-        <p class="muted small">Veriler bu tarayıcıda tutulur. Başka cihaza taşımak için yedek al, diğer cihazda geri yükle.</p>
+        <p class="muted small">Veriler bu tarayıcıda, kişi başına ayrı tutulur. Başka cihaza taşımak için yedek al, diğer cihazda geri yükle. Aşağıdaki işlemler yalnızca şu anki kişiyi (<b>${esc(state.profile?.name || '—')}</b>) etkiler.</p>
         <div style="display:grid;gap:8px;margin-top:10px">
           <button class="btn" data-action="exportData" ${state.profile ? '' : 'disabled'}>⬇️ Yedeği indir (JSON)</button>
           <label class="btn">⬆️ Yedekten geri yükle<input type="file" accept="application/json,.json" id="importFile" hidden></label>
-          ${state.profile ? '<button class="btn danger" data-action="resetAll">🗑️ Tüm verileri sil</button>' : ''}
+          ${state.profile ? '<button class="btn danger" data-action="resetAll">🗑️ Bu kişinin verilerini sil</button>' : ''}
         </div>
       </section>
     </div>
@@ -730,7 +759,12 @@ function renderSheet() {
   const head = title => `<div class="sheet-head"><h3>${title}</h3><button class="icon-btn" data-action="closeSheet" aria-label="Kapat">✕</button></div>`;
   let inner = '';
   const type = ui.sheet.type;
-  if (type === 'menu') {
+  if (type === 'people') {
+    inner = head('Kim kullanıyor?') + `<div class="people">${people.list.map(x => `<button class="person-row ${x.id === people.active ? 'on' : ''}" data-action="switchPerson" data-id="${x.id}">
+        <span class="avatar" style="background:${avatarColor(x.id)}">${esc(initial(x.name))}</span><span class="grow">${esc(x.name)}</span>${x.id === people.active ? '<span>✓</span>' : ''}</button>`).join('')}</div>
+      <button class="btn block" data-action="addPerson">＋ Yeni kişi ekle</button>
+      <p class="muted small" style="margin:0">Her kişinin öğünleri, kilosu ve hedefleri ayrı tutulur. Herkes kendi telefonunda kullanıyorsa buna gerek yok; her cihazın verisi zaten ayrıdır.</p>`;
+  } else if (type === 'menu') {
     inner = head('Ne eklemek istiyorsun?') + `<div class="menu-grid">
       <button data-action="openFood" data-meal="${ui.meal}"><span>🍽️</span>Yemek</button>
       <button data-action="openAct"><span>🚶</span>Aktivite</button>
@@ -1012,14 +1046,20 @@ async function handleAction(el, e) {
     case 'exportData': {
       const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
       const link = document.createElement('a');
-      link.href = URL.createObjectURL(blob); link.download = `kalori-takip-yedek-${todayStr()}.json`; link.click();
+      link.href = URL.createObjectURL(blob); link.download = `kalori-takip-${norm(state.profile.name).replace(/[^a-z0-9]+/g, '-')}-${todayStr()}.json`; link.click();
       setTimeout(() => URL.revokeObjectURL(link.href), 1000); break;
     }
     case 'resetAll':
-      if (confirm('Profilin, tüm öğün, aktivite ve kilo kayıtların kalıcı olarak silinecek (Groq ayarın kalır). Emin misin?')) {
-        localStorage.removeItem(LS_KEY); state = loadJSON(LS_KEY, DEFAULT_STATE); ui.mi = {}; ui.date = todayStr(); ui.tab = 'profile'; render(); toast('Tüm veriler silindi');
+      if (confirm(`${state.profile?.name || 'Bu kişi'} için profil, öğün, aktivite ve kilo kayıtları kalıcı olarak silinecek. Diğer kişiler ve Groq ayarı etkilenmez. Emin misin?`)) {
+        localStorage.removeItem(stateKey(people.active));
+        people.list = people.list.filter(x => x.id !== people.active);
+        switchPerson(people.list[0]?.id || 'default');
+        toast('Veriler silindi');
       }
       break;
+    case 'switchPerson': switchPerson(el.dataset.id); break;
+    case 'addPerson': ui.prevPerson = people.active; switchPerson(uid()); break;
+    case 'cancelAdd': switchPerson(ui.prevPerson && people.list.some(x => x.id === ui.prevPerson) ? ui.prevPerson : people.list[0].id); break;
   }
 }
 
@@ -1085,6 +1125,7 @@ document.addEventListener('submit', e => {
 
 document.getElementById('fab').innerHTML = ICON.plus;
 document.getElementById('fab').onclick = () => openSheet({ type: 'menu' });
+document.getElementById('personBtn').onclick = () => openSheet({ type: 'people' });
 document.getElementById('prevDay').onclick = () => { ui.date = addDays(ui.date, -1); render(); };
 document.getElementById('nextDay').onclick = () => { ui.date = addDays(ui.date, 1); render(); };
 document.getElementById('datePick').onchange = e => { if (e.target.value) { ui.date = e.target.value; render(); } };
