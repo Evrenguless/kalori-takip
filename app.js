@@ -272,8 +272,10 @@ function normalizeAiItems(items) {
 }
 
 /** Yapay zekâ kullanılabilir mi: kendi anahtarı ya da ortak bağlantı. */
-const aiOn = () => !!(settings.groqKey || GROQ_PROXY);
-const aiShared = () => !settings.groqKey && !!GROQ_PROXY;
+// groq.js önbellekte eski kalmışsa GROQ_PROXY tanımsız olabilir; sayfa yine de çalışsın.
+const sharedProxy = () => (typeof GROQ_PROXY === 'string' ? GROQ_PROXY : '');
+const aiOn = () => !!(settings.groqKey || sharedProxy());
+const aiShared = () => !settings.groqKey && !!sharedProxy();
 
 async function ensureGroq() {
   if (!aiOn()) throw new Error('Yapay zekâ bağlı değil.');
@@ -764,7 +766,7 @@ function viewSettings() {
           <label class="field full">Metin modeli${modelSel('groqModel', s.model, id => !/vision/.test(id))}</label>
           <label class="field full">Fotoğraf modeli${modelSel('groqVision', s.visionModel, id => /vision|llama-4/.test(id))}</label>
         </div>` : ''}
-        <p class="muted small" style="margin-top:12px">🔒 ${GROQ_PROXY ? 'Ortak bağlantıda anahtar sunucuda gizli tutulur, kimse göremez. ' : ''}Kendi anahtarını girersen yalnızca bu cihazda saklanır ve sadece api.groq.com'a gönderilir. Yazdığın yemekler, fotoğraflar ve profil özetin (yaş, kilo, hedef) tahmin için Groq'a iletilir.</p>
+        <p class="muted small" style="margin-top:12px">🔒 ${sharedProxy() ? 'Ortak bağlantıda anahtar sunucuda gizli tutulur, kimse göremez. ' : ''}Kendi anahtarını girersen yalnızca bu cihazda saklanır ve sadece api.groq.com'a gönderilir. Yazdığın yemekler, fotoğraflar ve profil özetin (yaş, kilo, hedef) tahmin için Groq'a iletilir.</p>
       </section>
     </div>
     <div class="col-side">
