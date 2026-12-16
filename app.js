@@ -387,7 +387,6 @@ function render() {
   document.getElementById('datenav').classList.toggle('hidden', !(hasProfile && ui.tab === 'today'));
   document.getElementById('dateText').textContent = relDate(ui.date);
   document.getElementById('datePick').value = ui.date;
-  document.getElementById('fab').classList.toggle('hidden', !(hasProfile && ui.tab === 'today'));
   const pb = document.getElementById('personBtn');
   pb.classList.toggle('hidden', !people.list.length);
   const pname = state.profile?.name || 'Yeni kişi';
@@ -802,12 +801,6 @@ function renderSheet() {
         <span class="avatar" style="background:${avatarColor(x.id)}">${esc(initial(x.name))}</span><span class="grow">${esc(x.name)}</span>${x.id === people.active ? '<span>✓</span>' : ''}</button>`).join('')}</div>
       <button class="btn block" data-action="addPerson">＋ Yeni kişi ekle</button>
       <p class="muted small" style="margin:0">Her kişinin öğünleri, kilosu ve hedefleri ayrı tutulur. Herkes kendi telefonunda kullanıyorsa buna gerek yok; her cihazın verisi zaten ayrıdır.</p>`;
-  } else if (type === 'menu') {
-    inner = head('Ne eklemek istiyorsun?') + `<div class="menu-grid">
-      <button data-action="openFood" data-meal="${ui.meal}"><span>🍽️</span>Yemek</button>
-      <button data-action="openAct"><span>🚶</span>Aktivite</button>
-      <button data-action="openWeight"><span>⚖️</span>Kilo</button>
-      <button data-action="focusAi"><span>✨</span>Yazarak ekle</button></div>`;
   } else if (type === 'food') {
     inner = head('Yemek ekle') + `
       <div class="seg">${MEALS.map(x => `<button class="${x.id === ui.sheet.meal ? 'on' : ''}" data-action="sheetMeal" data-meal="${x.id}">${x.icon} ${x.short}</button>`).join('')}</div>
@@ -1161,8 +1154,6 @@ document.addEventListener('submit', e => {
   render(); scrollTo(0, 0);
 });
 
-document.getElementById('fab').innerHTML = ICON.plus;
-document.getElementById('fab').onclick = () => openSheet({ type: 'menu' });
 document.getElementById('personBtn').onclick = () => openSheet({ type: 'people' });
 document.getElementById('prevDay').onclick = () => { ui.date = addDays(ui.date, -1); render(); };
 document.getElementById('nextDay').onclick = () => { ui.date = addDays(ui.date, 1); render(); };

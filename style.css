@@ -140,17 +140,6 @@ h3 { margin: 0; font-size: 16px; letter-spacing: -.01em; }
 }
 
 /* ---------- Ekle butonu (FAB) ---------- */
-.fab {
-  position: fixed; right: 18px; bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 18px); z-index: 31;
-  width: 58px; height: 58px; border-radius: 20px; border: none; cursor: pointer;
-  background: linear-gradient(135deg, var(--brand), var(--brand-2)); color: #fff;
-  box-shadow: 0 10px 26px rgba(31, 157, 85, .45); display: grid; place-items: center;
-  transition: transform .15s;
-}
-.fab svg { width: 28px; height: 28px; }
-.fab:active { transform: scale(.94); }
-.fab.hidden { display: none; }
-@media (min-width: 900px) { .fab { bottom: 32px; right: 32px; } }
 
 /* ---------- Düzen ---------- */
 main { max-width: 1200px; margin: 0 auto; padding: 16px; }
@@ -428,7 +417,7 @@ textarea { resize: vertical; line-height: 1.4; }
 
 /* ---------- Klavye açıkken ---------- */
 html { scroll-padding-top: 80px; scroll-padding-bottom: 24px; }
-body.kb-open .bottomnav, body.kb-open .fab { display: none; }
+body.kb-open .bottomnav { display: none; }
 body.kb-open { padding-bottom: 0; }
 
 /* ---------- Günün sonucu cümlesi ---------- */
