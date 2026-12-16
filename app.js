@@ -214,17 +214,27 @@ function foodTokens(f) {
   }
   return f._tok;
 }
-function matchScore(f, words) {
+// Miktar/ölçü kelimeleri eşleştirmede yok sayılır
+const STOP_WORDS = new Set(['adet', 'tane', 'dilim', 'kase', 'kasik', 'kasigi', 'bardak', 'bardagi', 'porsiyon', 'tabak', 'avuc',
+  'gram', 'buyuk', 'kucuk', 'orta', 'boy', 'yarim', 'ceyrek', 'tam', 'bir', 'iki', 'uc', 'dort', 'bes', 'alti', 'yedi', 'sekiz',
+  'dokuz', 'bucuk', 'yemek', 'ince', 'belli', 'fincan', 'kupa', 'kutu', 'paket', 'top', 'biraz', 'kadar', 'tabagi']);
+/** strict: yazılan anlamlı kelimelerden yemekte karşılığı olmayan her biri puan düşürür
+ *  (ör. "lahana sarması" artık "yaprak sarma" ile eşleşmez). */
+function matchScore(f, words, strict = false) {
   const t = foodTokens(f);
   const hit = tok => words.some(w => w.startsWith(stem(tok)));
   let score = 0, mainHits = 0;
   t.main.forEach(tok => { if (hit(tok)) { score += stem(tok).length * 2; mainHits++; } else score -= 3; });
   t.paren.forEach(tok => { if (hit(tok)) score += stem(tok).length; });
+  if (strict) {
+    const toks = t.main.concat(t.paren);
+    words.forEach(w => { if (!toks.some(tok => w.startsWith(stem(tok)))) score -= 6; });
+  }
   return mainHits ? score : -Infinity;
 }
 function bestFood(words) {
   let best = null, bestScore = 0;
-  FOODS.forEach(f => { const s = matchScore(f, words); if (s > bestScore) { best = f; bestScore = s; } });
+  FOODS.forEach(f => { const s = matchScore(f, words, true); if (s > bestScore) { best = f; bestScore = s; } });
   return best;
 }
 function localParse(text) {
@@ -238,7 +248,7 @@ function localParse(text) {
     if (n) { qty = num(n[1]); s = s.slice(n[0].length); }
     else { const w0 = s.trim().split(/\s+/)[0]; if (NUM_WORDS[w0] != null) { qty = NUM_WORDS[w0]; s = s.trim().slice(w0.length); } }
     if (/^\s*bucuk\b/.test(s)) { qty += 0.5; s = s.replace(/^\s*bucuk/, ''); }
-    const words = s.split(/[^a-z0-9]+/).filter(w => w.length >= 3);
+    const words = s.split(/[^a-z0-9]+/).filter(w => w.length >= 3 && !STOP_WORDS.has(w));
     const f = bestFood(words);
     if (!f) return { id: uid(), name: seg, amount: 'veritabanında bulunamadı — kaloriyi gir', grams: 0, base: { kcal: 0, p: 0, c: 0, f: 0 }, kcal: 0, conf: '', unknown: true };
     const gr = grams ?? qty * f.g;
@@ -468,7 +478,8 @@ function mealsHtml(m, day) {
   return `<section class="card">
     <div class="card-head"><h3>Öğünler</h3><span class="badge">${fmt(total)} kcal</span></div>
     <div class="meals">${MEALS.map(meal => mealHtml(meal, m, day)).join('')}</div>
-    <p class="muted small" style="margin:12px 2px 0">${settings.groqKey ? '✨ Yazdıkların Groq ile hesaplanır.' : 'Groq bağlı değil; yazdıkların uygulamadaki listeden hesaplanır.'} Enter'a basınca öğüne eklenir. Bir kaloriyi düzeltmek için üstüne dokun.</p>
+    ${settings.groqKey ? '' : `<div class="tip warn" style="margin:12px 0 0">⚠️ <b>Yapay zekâ bu cihazda bağlı değil.</b> Şu an sadece uygulamadaki ~110 yemeklik listeden hesaplanıyor. Her yemeği bulması için <a href="#" data-action="tab" data-tab="settings">Ayarlar'dan Groq anahtarını gir</a> (her cihaz ve tarayıcıda bir kez).</div>`}
+    <p class="muted small" style="margin:12px 2px 0">${settings.groqKey ? '✨ Yazdıkların yapay zekâ (Groq) ile hesaplanır. ' : ''}Enter'a basınca öğüne eklenir. Bir kaloriyi düzeltmek için üstüne dokun.</p>
   </section>`;
 }
 
@@ -505,14 +516,16 @@ function mealPreviewHtml(mealId) {
   const items = s.items || [];
   return `<div class="mp">
     ${s.photo ? `<img class="mp-photo" src="${s.photo}" alt="Yemek fotoğrafı">` : ''}
-    ${items.length ? `<div class="mp-chips">${items.map((it, i) => `<span class="mp-chip ${it.unknown ? 'unknown' : ''}">${esc(it.name)}${it.amount && !it.unknown ? ` <small>${esc(it.amount)}</small>` : ''} <b>${it.unknown ? '?' : fmt(it.kcal)}</b><button data-action="chipRemove" data-meal="${mealId}" data-idx="${i}" aria-label="Çıkar">×</button></span>`).join('')}</div>` : ''}
+    ${items.length ? `<div class="mp-chips">${items.map((it, i) => `<span class="mp-chip ${it.unknown ? 'unknown' : ''}">${esc(it.name)}${it.amount && !it.unknown ? ` <small>${esc(it.amount)}</small>` : ''} <b>${it.unknown ? (s.busy ? '…' : '?') : fmt(it.kcal)}</b><button data-action="chipRemove" data-meal="${mealId}" data-idx="${i}" aria-label="Çıkar">×</button></span>`).join('')}</div>` : ''}
     <div class="mp-foot">
       <span class="mp-total">≈ <b>${fmt(previewTotal(s))}</b> kcal</span>
       <span class="mp-src">${s.busy ? '<span class="spinner dark"></span> AI hesaplıyor…' : s.source === 'ai' ? '✨ AI tahmini' : 'listeden tahmin'}</span>
       <button class="btn primary btn-sm" data-action="mealCommit" data-meal="${mealId}">Ekle ↵</button>
     </div>
     ${s.error ? `<div class="mp-err">${esc(s.error)} Listeden tahmin gösteriliyor.</div>` : ''}
-    ${s.items && items.some(i => i.unknown) ? '<div class="mp-err" style="color:var(--orange)">“?” işaretli kalemler bulunamadı; eklenmeyecek.</div>' : ''}
+    ${!s.busy && items.some(i => i.unknown) ? (settings.groqKey
+      ? '<div class="mp-err" style="color:var(--orange)">“?” işaretli kalemler bulunamadı ve eklenmeyecek. Daha açık yazmayı dene (ör. “1 porsiyon karnıyarık”).</div>'
+      : '<div class="mp-err" style="color:var(--orange)">“?” işaretli yemekler uygulamanın listesinde yok. Yapay zekâ ile bulunması için <a href="#" data-action="tab" data-tab="settings">Ayarlar\'dan Groq\'u bağla</a>.</div>') : ''}
   </div>`;
 }
 
