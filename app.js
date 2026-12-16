@@ -653,10 +653,11 @@ function chartsHtml(d) {
 function historyHtml(d) {
   const hist = d.st.dates.slice().reverse().slice(0, 30);
   return `<section class="card"><h3 style="margin-bottom:8px">🗂️ Geçmiş günler</h3>
-    ${hist.length ? `<div class="table-wrap"><table><thead><tr><th>Tarih</th><th>Alınan</th><th>Yakılan</th><th>Açık</th></tr></thead><tbody>
+    ${hist.length ? `<div class="table-wrap"><table><thead><tr><th>Tarih</th><th>Gereken</th><th>Alınan</th><th>Yakılan</th><th>Açık</th></tr></thead><tbody>
       ${hist.map(x => { const t = dayTotals(getDay(x)), def = dayDeficit(x);
-        return `<tr><td><a href="#" data-action="goDate" data-date="${x}">${prettyDate(x, { day: 'numeric', month: 'short', weekday: 'short' })}</a></td><td>${fmt(t.kcal)}</td><td>${fmt(t.burn)}</td><td class="${def >= 0 ? 'pos' : 'neg'}">${signed(def)}</td></tr>`; }).join('')}
-      </tbody></table></div>` : '<div class="empty-box"><div class="big">📒</div>Henüz kayıtlı gün yok.</div>'}
+        return `<tr><td><a href="#" data-action="goDate" data-date="${x}">${prettyDate(x, { day: 'numeric', month: 'short', weekday: 'short' })}</a></td><td>${fmt(metrics(x).tdee)}</td><td>${fmt(t.kcal)}</td><td>${fmt(t.burn)}</td><td class="${def >= 0 ? 'pos' : 'neg'}">${signed(def)}</td></tr>`; }).join('')}
+      </tbody></table></div>
+      <p class="muted small" style="margin:8px 0 0">Değerler kcal'dir. <b>Gereken:</b> metabolizmanın o günkü kilona göre ihtiyacı. <b>Açık</b> = gereken + yakılan − alınan. Güne dokunarak o günü açabilirsin.</p>` : '<div class="empty-box"><div class="big">📒</div>Henüz kayıtlı gün yok.</div>'}
   </section>`;
 }
 
