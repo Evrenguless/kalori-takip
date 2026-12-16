@@ -27,3 +27,18 @@ Ardından tarayıcıda `http://localhost:5173` adresini açın.
 BMR: Mifflin-St Jeor (1990), revize Harris-Benedict (1984) · Vücut yağı: Deurenberg (1991) · VKİ: Dünya Sağlık Örgütü · MET değerleri: Compendium of Physical Activities · Besin değerleri: TÜRKOMP, USDA FoodData Central, TÜBER 2022.
 
 > Bilgilendirme amaçlıdır, tıbbi tavsiye değildir.
+
+## Ortak yapay zekâ bağlantısı (anahtarsız kullanım)
+
+Groq anahtarı koda ve repoya **konmaz** (herkese açık repoda sızan anahtarlar otomatik iptal edilir).
+Bunun yerine anahtar ücretsiz bir Cloudflare Worker'da gizli değişken olarak durur; siteye giren herkes
+yapay zekâyı anahtar girmeden kullanır.
+
+1. https://dash.cloudflare.com adresinde ücretsiz hesap aç.
+2. **Workers & Pages → Create → Worker** (ad: `kalori-groq`) → **Deploy** → **Edit code**;
+   [`worker/groq-proxy.js`](worker/groq-proxy.js) içeriğini yapıştır → **Deploy**.
+3. Worker → **Settings → Variables and Secrets → Add**: Type **Secret**, Name `GROQ_KEY`, Value: Groq anahtarın.
+4. Worker adresini (`https://kalori-groq.<hesap>.workers.dev`) [`groq.js`](groq.js) içindeki `GROQ_PROXY` değerine yaz.
+
+Worker yalnızca `evrenguless.github.io` (ve yerel test) adresinden gelen istekleri ve yalnızca uygulamanın
+kullandığı iki uç noktayı kabul eder. Ayarlar'dan kendi anahtarını giren kişi ortak bağlantı yerine kendi anahtarını kullanır.

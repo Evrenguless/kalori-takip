@@ -271,8 +271,12 @@ function normalizeAiItems(items) {
   });
 }
 
+/** Yapay zekâ kullanılabilir mi: kendi anahtarı ya da ortak bağlantı. */
+const aiOn = () => !!(settings.groqKey || GROQ_PROXY);
+const aiShared = () => !settings.groqKey && !!GROQ_PROXY;
+
 async function ensureGroq() {
-  if (!settings.groqKey) throw new Error('Groq anahtarı yok.');
+  if (!aiOn()) throw new Error('Yapay zekâ bağlı değil.');
   if (!settings.model) await connectGroq();
   if (!settings.model) throw new Error('Kullanılabilir Groq modeli bulunamadı. Ayarlar\'dan kontrol et.');
 }
@@ -467,8 +471,8 @@ function mealsHtml(m, day) {
   return `<section class="card">
     <div class="card-head"><h3>Öğünler</h3><span class="badge">${fmt(total)} kcal</span></div>
     <div class="meals">${MEALS.map(meal => mealHtml(meal, m, day)).join('')}</div>
-    ${settings.groqKey ? '' : `<div class="tip warn" style="margin:12px 0 0">⚠️ <b>Yapay zekâ bu cihazda bağlı değil.</b> Şu an sadece uygulamadaki ~110 yemeklik listeden hesaplanıyor. Her yemeği bulması için <a href="#" data-action="tab" data-tab="settings">Ayarlar'dan Groq anahtarını gir</a> (her cihaz ve tarayıcıda bir kez).</div>`}
-    <p class="muted small" style="margin:12px 2px 0">${settings.groqKey ? '✨ Yazdıkların yapay zekâ (Groq) ile hesaplanır. ' : ''}Enter'a basınca öğüne eklenir. Bir kaloriyi düzeltmek için üstüne dokun.</p>
+    ${aiOn() ? '' : `<div class="tip warn" style="margin:12px 0 0">⚠️ <b>Yapay zekâ bu cihazda bağlı değil.</b> Şu an sadece uygulamadaki ~110 yemeklik listeden hesaplanıyor. Her yemeği bulması için <a href="#" data-action="tab" data-tab="settings">Ayarlar'dan Groq anahtarını gir</a> (her cihaz ve tarayıcıda bir kez).</div>`}
+    <p class="muted small" style="margin:12px 2px 0">${aiOn() ? '✨ Yazdıkların yapay zekâ ile hesaplanır. ' : ''}Enter'a basınca öğüne eklenir. Bir kaloriyi düzeltmek için üstüne dokun.</p>
   </section>`;
 }
 
@@ -490,7 +494,7 @@ function mealHtml(meal, m, day) {
     <div class="meal-input">
       <input type="text" id="in-${meal.id}" data-meal-input="${meal.id}" placeholder="${MEAL_PH[meal.id]}" value="${esc(s?.text || '')}" autocomplete="off" enterkeyhint="done" aria-label="${meal.name}: ne yedin?">
       ${SR ? `<button class="icon-btn round ${ui.listeningMeal === meal.id ? 'recording' : ''}" data-action="mic" data-meal="${meal.id}" title="Sesle söyle" aria-label="Sesle söyle">${ICON.mic}</button>` : ''}
-      ${settings.groqKey && settings.visionModel ? `<label class="icon-btn round" title="Fotoğraftan hesapla" aria-label="Fotoğraftan hesapla">${ICON.camera}<input type="file" accept="image/*" data-photo-meal="${meal.id}" hidden></label>` : ''}
+      ${aiOn() && (settings.visionModel || aiShared()) ? `<label class="icon-btn round" title="Fotoğraftan hesapla" aria-label="Fotoğraftan hesapla">${ICON.camera}<input type="file" accept="image/*" data-photo-meal="${meal.id}" hidden></label>` : ''}
     </div>
     <div id="prev-${meal.id}">${mealPreviewHtml(meal.id)}</div>
   </div>`;
@@ -512,7 +516,7 @@ function mealPreviewHtml(mealId) {
       <button class="btn primary btn-sm" data-action="mealCommit" data-meal="${mealId}">Ekle ↵</button>
     </div>
     ${s.error ? `<div class="mp-err">${esc(s.error)} Listeden tahmin gösteriliyor.</div>` : ''}
-    ${!s.busy && items.some(i => i.unknown) ? (settings.groqKey
+    ${!s.busy && items.some(i => i.unknown) ? (aiOn()
       ? '<div class="mp-err" style="color:var(--orange)">“?” işaretli kalemler bulunamadı ve eklenmeyecek. Daha açık yazmayı dene (ör. “1 porsiyon karnıyarık”).</div>'
       : '<div class="mp-err" style="color:var(--orange)">“?” işaretli yemekler uygulamanın listesinde yok. Yapay zekâ ile bulunması için <a href="#" data-action="tab" data-tab="settings">Ayarlar\'dan Groq\'u bağla</a>.</div>') : ''}
   </div>`;
@@ -743,7 +747,8 @@ function viewSettings() {
     <div class="col-main">
       <section class="card">
         <div class="card-head"><div><h3>✨ Groq yapay zekâ</h3><p class="muted small">Yazdığın ya da fotoğrafını çektiğin yemeklerin kalorisini tahmin eder, kişisel öğün önerisi verir.</p></div>
-          <span class="badge ${s.groqKey ? 'ai' : ''}">${s.groqKey ? 'Bağlı' : 'Bağlı değil'}</span></div>
+          <span class="badge ${aiOn() ? 'ai' : ''}">${s.groqKey ? 'Kendi anahtarın' : aiShared() ? 'Ortak bağlantı' : 'Bağlı değil'}</span></div>
+        ${aiShared() ? '<div class="status ok">✓ Yapay zekâ herkes için hazır; anahtar girmene gerek yok. İstersen aşağıya kendi anahtarını girip onu kullanabilirsin.</div>' : ''}
         <ol class="steps">
           <li><a href="https://console.groq.com/keys" target="_blank" rel="noopener">console.groq.com/keys</a> adresinde ücretsiz hesap aç.</li>
           <li>“Create API Key” ile anahtar oluştur ve aşağıya yapıştır.</li>
@@ -759,7 +764,7 @@ function viewSettings() {
           <label class="field full">Metin modeli${modelSel('groqModel', s.model, id => !/vision/.test(id))}</label>
           <label class="field full">Fotoğraf modeli${modelSel('groqVision', s.visionModel, id => /vision|llama-4/.test(id))}</label>
         </div>` : ''}
-        <p class="muted small" style="margin-top:12px">🔒 Anahtar bu cihazdaki tüm kişiler için ortaktır, yalnızca bu cihazda saklanır ve sadece api.groq.com'a gönderilir. Yazdığın yemekler, fotoğraflar ve profil özetin (yaş, kilo, hedef) tahmin için Groq'a iletilir.</p>
+        <p class="muted small" style="margin-top:12px">🔒 ${GROQ_PROXY ? 'Ortak bağlantıda anahtar sunucuda gizli tutulur, kimse göremez. ' : ''}Kendi anahtarını girersen yalnızca bu cihazda saklanır ve sadece api.groq.com'a gönderilir. Yazdığın yemekler, fotoğraflar ve profil özetin (yaş, kilo, hedef) tahmin için Groq'a iletilir.</p>
       </section>
     </div>
     <div class="col-side">
@@ -917,7 +922,7 @@ function onMealInput(mealId, text) {
   clearTimeout(s.timer); s.timer = null;
   if (!text.trim()) { s.items = null; s.busy = false; updateMealPreview(mealId); return; }
   s.items = localParse(text); s.source = 'local';
-  if (settings.groqKey) { s.busy = true; s.timer = setTimeout(() => runMealAI(mealId), 700); }
+  if (aiOn()) { s.busy = true; s.timer = setTimeout(() => runMealAI(mealId), 700); }
   updateMealPreview(mealId);
 }
 
