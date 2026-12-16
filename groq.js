@@ -4,7 +4,7 @@
 // Anahtar kodda yer almaz. Kullanıcı Ayarlar'dan kendi anahtarını girerse doğrudan api.groq.com kullanılır.
 
 const GROQ_BASE = 'https://api.groq.com/openai/v1';
-const GROQ_PROXY = ''; // ör. 'https://kalori-groq.KULLANICI.workers.dev' — Worker kurulunca doldurulur
+const GROQ_PROXY = 'https://kalori-groq.evrenguless.workers.dev';
 
 // Tercih sırası. Groq model listesi zamanla değiştiği için, bağlanırken hesabındaki
 // güncel listeden ilk eşleşen seçilir; Ayarlar'dan elle de değiştirilebilir.
