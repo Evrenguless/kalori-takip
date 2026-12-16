@@ -496,7 +496,7 @@ function mealHtml(meal, m, day) {
     <div class="meal-input">
       <input type="text" id="in-${meal.id}" data-meal-input="${meal.id}" placeholder="${MEAL_PH[meal.id]}" value="${esc(s?.text || '')}" autocomplete="off" enterkeyhint="done" aria-label="${meal.name}: ne yedin?">
       ${SR ? `<button class="icon-btn round ${ui.listeningMeal === meal.id ? 'recording' : ''}" data-action="mic" data-meal="${meal.id}" title="Sesle söyle" aria-label="Sesle söyle">${ICON.mic}</button>` : ''}
-      ${aiOn() && (settings.visionModel || aiShared()) ? `<label class="icon-btn round" title="Fotoğraftan hesapla" aria-label="Fotoğraftan hesapla">${ICON.camera}<input type="file" accept="image/*" data-photo-meal="${meal.id}" hidden></label>` : ''}
+      ${aiOn() && settings.visionModel ? `<label class="icon-btn round" title="Fotoğraftan hesapla" aria-label="Fotoğraftan hesapla">${ICON.camera}<input type="file" accept="image/*" data-photo-meal="${meal.id}" hidden></label>` : ''}
     </div>
     <div id="prev-${meal.id}">${mealPreviewHtml(meal.id)}</div>
   </div>`;
