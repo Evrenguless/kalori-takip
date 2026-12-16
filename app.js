@@ -22,12 +22,12 @@ const ACTIVITY_LEVELS = [
   { v: 1.9, n: 'Aşırı hareketli (fiziksel iş)' },
 ];
 
-const PACES = [
-  { v: 250, n: 'Yavaş — ~0,25 kg/hafta' },
-  { v: 500, n: 'Önerilen — ~0,5 kg/hafta' },
-  { v: 750, n: 'Hızlı — ~0,75 kg/hafta' },
-  { v: 1000, n: 'Çok hızlı — ~1 kg/hafta' },
-];
+// Günlük planlanan açık: 250–2500 kcal, alt sınır yok (tercih kullanıcının)
+const PACES = Array.from({ length: 10 }, (_, i) => {
+  const v = (i + 1) * 250;
+  const kg = (v * 7 / 7700).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return { v, n: `${v.toLocaleString('tr-TR')} kcal/gün açık — ~${kg} kg/hafta` };
+});
 
 const ACT_ICON = { w: '🚶', r: '🏃', b: '🚴', s: '🏊', g: '🏋️', y: '🧘', p: '🤸', m: '🪜', h: '🧹' };
 const actIcon = a => ACT_ICON[a.id[0]] || '🔥';
@@ -156,7 +156,7 @@ function metrics(date = ui.date) {
   const losing = p.targetWeight < w - 0.05, gaining = p.targetWeight > w + 0.05;
   const minCal = male ? 1500 : 1200;
   const rawTarget = tdee - (losing ? p.deficit : gaining ? -300 : 0);
-  const target = losing ? Math.max(minCal, rawTarget) : rawTarget;
+  const target = Math.max(0, rawTarget);
   const proteinG = 1.6 * w;
   const fatG = target * 0.28 / 9;
   const carbG = Math.max(0, (target - proteinG * 4 - fatG * 9) / 4);
@@ -170,7 +170,7 @@ function metrics(date = ui.date) {
   return {
     w, bmr, bmrHB, tdee, bmi, bmiClass, bodyFat, leanMass: w * (1 - bodyFat / 100),
     idealMin: 18.5 * hm * hm, idealMax: 24.9 * hm * hm, devine: (male ? 50 : 45.5) + 2.3 * (h / 2.54 - 60),
-    minCal, target, plannedDeficit: tdee - target, floored: losing && rawTarget < minCal,
+    minCal, target, plannedDeficit: tdee - target,
     proteinG, fatG, carbG, waterL: w * 0.035, fiberG: target / 1000 * 14, losing, gaining,
   };
 }
@@ -554,35 +554,55 @@ function weightHtml(m) {
 function resultsHtml(m, day, t) {
   const hasFood = day.foods.length > 0;
   const isToday = ui.date === todayStr();
-  const deficit = m.tdee + t.burn - t.kcal;
+  const need = m.tdee + t.burn;              // bugün harcanan = kiloyu korumak için alınması gereken
+  const deficit = need - t.kcal;
   const basis = hasFood ? deficit : m.plannedDeficit;
-  const basisLabel = hasFood ? 'bu günkü açıkla' : 'plana göre (yemek girilmedi)';
-  const cls = !hasFood ? '' : deficit < 0 ? 'bad' : deficit > 1100 ? 'warn' : 'good';
-  const dir = basis >= 0 ? 'pos' : 'neg';
+  const wk = Math.abs(basis * 7 / KCAL_PER_KG), mo = Math.abs(basis * 30 / KCAL_PER_KG);
+  const verb = basis >= 0 ? 'verirsin' : 'alırsın';
+  const headline = hasFood
+    ? `${isToday ? 'Bugünkü' : 'Bu günkü'} gibi devam edersen <b>haftada ${fmt2(wk)} kg</b>, <b>ayda ${fmt1(mo)} kg</b> ${verb}.`
+    : `Henüz yemek girmedin. Planına uyarsan (günde ${fmt(m.plannedDeficit)} kcal açık) <b>haftada ${fmt2(wk)} kg</b>, <b>ayda ${fmt1(mo)} kg</b> ${verb}.`;
+  const fatG = Math.abs(deficit) / KCAL_PER_KG * 1000;
+  const cls = !hasFood ? '' : deficit < 0 ? 'bad' : 'good';
   return `<section class="card">
-    <div class="card-head"><h3>📊 ${isToday ? 'Bugünün' : 'Günün'} sonucu</h3>${hasFood ? '' : '<span class="badge">Henüz yemek yok</span>'}</div>
-    <div class="kpis">
-      <div class="kpi ${cls}"><div class="l">🔥 Kalori açığı</div><div class="v">${hasFood ? `${signed(deficit)} <small>kcal</small>` : '—'}</div><div class="h">${hasFood ? 'harcanan − alınan' : 'yemek ekleyince hesaplanır'}</div></div>
-      <div class="kpi"><div class="l">📅 Bu hızla 1 hafta</div><div class="v ${dir}">${signed(-basis * 7 / KCAL_PER_KG, fmt2)} <small>kg</small></div><div class="h">${basisLabel}</div></div>
-      <div class="kpi"><div class="l">🗓️ Bu hızla 1 ay</div><div class="v ${dir}">${signed(-basis * 30 / KCAL_PER_KG, fmt1)} <small>kg</small></div><div class="h">${basisLabel}</div></div>
-      <div class="kpi"><div class="l">⚡ Günlük harcama</div><div class="v">${fmt(m.tdee + t.burn)} <small>kcal</small></div><div class="h">TDEE ${fmt(m.tdee)} + egzersiz ${fmt(t.burn)}</div></div>
+    <div class="card-head"><h3>📊 ${isToday ? 'Bugünün' : 'Günün'} sonucu</h3></div>
+    <div class="headline ${basis >= 0 ? 'good' : 'bad'}">${basis >= 0 ? '📉' : '📈'} ${headline}</div>
+    <div class="kpis k3" style="margin-top:12px">
+      <div class="kpi"><div class="l">⚡ Alman gereken kalori</div><div class="v">${fmt(need)} <small>kcal</small></div>
+        <div class="h">Kilonu korumak için. Metabolizman ${fmt(m.tdee)}${t.burn ? ` + egzersiz ${fmt(t.burn)}` : ''}</div></div>
+      <div class="kpi"><div class="l">🍽️ Aldığın kalori</div><div class="v">${fmt(t.kcal)} <small>kcal</small></div>
+        <div class="h">Günlük hedefin ${fmt(m.target)} kcal</div></div>
+      <div class="kpi ${cls}"><div class="l">🔥 Kalori açığı</div><div class="v">${hasFood ? `${signed(deficit)} <small>kcal</small>` : '—'}</div>
+        <div class="h">${hasFood ? `${fmt(need)} gereken − ${fmt(t.kcal)} alınan` : 'Yemek ekleyince hesaplanır'}</div></div>
+      <div class="kpi ${cls}"><div class="l">⚖️ ${!hasFood || deficit >= 0 ? 'Bugün yaktığın yağ' : 'Bugün depoladığın yağ'}</div><div class="v">${hasFood ? `${fmt(fatG)} <small>g</small>` : '—'}</div>
+        <div class="h">${hasFood ? `Açığın kilo karşılığı (${fmt2(fatG / 1000)} kg)` : 'Açık ÷ 7700'}</div></div>
+      <div class="kpi"><div class="l">📅 Bu hızla 1 haftada</div><div class="v ${basis >= 0 ? 'pos' : 'neg'}">${fmt2(wk)} <small>kg ${verb}</small></div>
+        <div class="h">${hasFood ? 'bu günkü açıkla' : 'plana göre'}</div></div>
+      <div class="kpi"><div class="l">🗓️ Bu hızla 1 ayda</div><div class="v ${basis >= 0 ? 'pos' : 'neg'}">${fmt1(mo)} <small>kg ${verb}</small></div>
+        <div class="h">${hasFood ? 'bu günkü açıkla' : 'plana göre'}</div></div>
     </div>
-    ${hasFood && isToday && new Date().getHours() < 20 ? '<p class="muted small" style="margin:10px 2px 0">Gün bitmediği için açık şu an büyük görünür; akşam yemeğinden sonra gerçek değerine oturur.</p>' : ''}
+    ${hasFood && isToday && new Date().getHours() < 20 ? '<p class="muted small" style="margin:10px 2px 0">Gün henüz bitmedi: akşam yemeğini ekledikçe açık küçülür ve gerçek değerine oturur.</p>' : ''}
   </section>`;
 }
 
+/** Tahmini varış, gerçekleşen günlük açıkların ortalamasıyla hesaplanır (plan kullanılmaz).
+ *  Biten günler varsa son 7'sinin ortalaması; yalnızca bugün kayıtlıysa bugünkü açık. */
 function progressData() {
   const p = state.profile, today = todayStr(), m = metrics(today), st = overallStats();
   const startW = p.startWeight, curW = m.w, target = p.targetWeight;
   const total = startW - target;
   const pct = total !== 0 ? clamp((startW - curW) / total * 100, 0, 100) : 100;
   const leftKg = curW - target;
-  const rate = st.avg7 ?? m.plannedDeficit;
-  const rateLabel = st.avg7 != null ? `son ${st.completedCount} günün ortalaması` : 'planlanan açık';
-  let eta = '—';
+  const todayLogged = st.dates.includes(today);
+  let rate = null, rateLabel = '';
+  if (st.avg7 != null) { rate = st.avg7; rateLabel = `son ${st.completedCount} günde gerçekleşen ortalama açık`; }
+  else if (todayLogged) { rate = dayDeficit(today); rateLabel = 'bugün oluşan açık (gün bitince netleşir)'; }
+  let eta;
   if (Math.abs(leftKg) < 0.05) eta = 'Hedefe ulaştın 🎉';
+  else if (rate == null) eta = 'Yemek girdikçe hesaplanacak';
   else if (leftKg > 0 && rate > 0) { const d = Math.ceil(leftKg * KCAL_PER_KG / rate); eta = `~${fmt(d)} gün · ${prettyDate(addDays(today, d), { day: 'numeric', month: 'long', year: 'numeric' })}`; }
-  else if (leftKg > 0) eta = 'Bu hızla yaklaşılmıyor';
+  else if (leftKg > 0) eta = 'Şu anki açıkla hedefe yaklaşılmıyor';
+  else eta = '—';
   return { p, today, m, st, startW, curW, target, pct, leftKg, rate, rateLabel, eta, estKg: st.deficit / KCAL_PER_KG };
 }
 
@@ -593,14 +613,17 @@ function journeyHtml(d) {
     <div class="pct">%${fmt(d.pct)}</div>
     <div class="goal-bar"><div style="width:${d.pct}%"></div></div>
     <div class="goal-legend"><span>Başlangıç ${fmt1(d.startW)} kg</span><span>Şu an ${fmt1(d.curW)} kg</span><span>Hedef ${fmt1(d.target)} kg</span></div>
-    <div class="tip" style="margin:12px 0">Tahmini varış: <b>${d.eta}</b><br><span class="small muted">${d.rateLabel} olan ${fmt(d.rate)} kcal/gün açığa göre.</span></div>
+    <div class="tip" style="margin:12px 0">Tahmini varış: <b>${d.eta}</b>${d.rate != null ? `<br><span class="small muted">${d.rateLabel}: ${signed(d.rate)} kcal/gün</span>` : ''}</div>
     <div class="kpis k3">
       <div class="kpi"><div class="l">📒 Takip edilen gün</div><div class="v">${st.dates.length}</div></div>
       <div class="kpi"><div class="l">🍽️ Toplam alınan</div><div class="v">${fmt(st.intake)} <small>kcal</small></div></div>
       <div class="kpi"><div class="l">🚶 Toplam yakılan</div><div class="v">${fmt(st.burn)} <small>kcal</small></div></div>
       <div class="kpi ${st.dates.length ? (st.deficit >= 0 ? 'good' : 'bad') : ''}"><div class="l">🔥 Toplam açık</div><div class="v">${signed(st.deficit)} <small>kcal</small></div></div>
       <div class="kpi ${st.dates.length ? (d.estKg >= 0 ? 'good' : 'bad') : ''}"><div class="l">📉 Açığa göre kayıp</div><div class="v">${fmt2(d.estKg)} <small>kg</small></div><div class="h">toplam açık ÷ 7700</div></div>
-      <div class="kpi"><div class="l">⚖️ Tartıdaki değişim</div><div class="v">${signed(d.curW - d.startW, fmt1)} <small>kg</small></div><div class="h">su nedeniyle dalgalanır</div></div>
+      ${(() => { const ws = state.weights, last = ws[ws.length - 1];
+        return ws.length < 2
+          ? `<div class="kpi"><div class="l">⚖️ Tartıya göre değişim</div><div class="v">—</div><div class="h">Tartıldığın günlerde kilonu gir (haftada 1–2 kez yeter); ilk tartıyla farkı burada görürsün.</div></div>`
+          : `<div class="kpi ${d.curW <= d.startW ? 'good' : 'bad'}"><div class="l">⚖️ Tartıya göre değişim</div><div class="v">${signed(d.curW - d.startW, fmt1)} <small>kg</small></div><div class="h">${fmt1(d.startW)} → ${fmt1(d.curW)} kg · son tartı ${prettyDate(last.date, { day: 'numeric', month: 'short' })}</div></div>`; })()}
     </div>
   </section>`;
 }
@@ -650,7 +673,7 @@ function profileForm() {
       <label class="field">Boy (cm)<input name="height" type="number" inputmode="numeric" min="120" max="230" required value="${p.height}"></label>
       <label class="field">Kilo (kg)<input name="weight" type="number" inputmode="decimal" step="0.1" min="30" max="300" required value="${w}"></label>
       <label class="field">Hedef kilo (kg)<input name="targetWeight" type="number" inputmode="decimal" step="0.1" min="30" max="300" required value="${p.targetWeight}"></label>
-      <label class="field">Kilo verme hızı<select name="deficit">${PACES.map(a => `<option value="${a.v}" ${+p.deficit === a.v ? 'selected' : ''}>${a.n}</option>`).join('')}</select></label>
+      <label class="field">Günlük kalori açığı<select name="deficit">${PACES.map(a => `<option value="${a.v}" ${+p.deficit === a.v ? 'selected' : ''}>${a.n}</option>`).join('')}</select></label>
       <label class="field full">Hareket düzeyi<select name="activity">${ACTIVITY_LEVELS.map(a => `<option value="${a.v}" ${+p.activity === a.v ? 'selected' : ''}>${a.n} (×${String(a.v).replace('.', ',')})</option>`).join('')}</select></label>
     </div>
     <p class="muted small">Yürüyüşlerini uygulamaya ayrıca gireceksen “Hareketsiz” seç; böylece aynı hareket iki kez sayılmaz.</p>
@@ -684,7 +707,7 @@ function viewProfile() {
       </section>
       <section class="card"><h3 style="margin-bottom:12px">Senin için hesaplananlar</h3>
         <div class="metrics">
-          ${met('🎯', 'Günlük kalori hedefi', `${fmt(m.target)} kcal`, m.floored ? `Güvenli alt sınır (${fmt(m.minCal)} kcal) uygulandı.` : m.losing ? `TDEE − ${fmt(m.plannedDeficit)} kcal → haftada ~${fmt2(m.plannedDeficit * 7 / KCAL_PER_KG)} kg` : 'Hedef kilona göre belirlendi.', 'hl')}
+          ${met('🎯', 'Günlük kalori hedefi', `${fmt(m.target)} kcal`, m.losing ? `TDEE − ${fmt(m.plannedDeficit)} kcal → haftada ~${fmt2(m.plannedDeficit * 7 / KCAL_PER_KG)} kg` : 'Hedef kilona göre belirlendi.', 'hl')}
           ${met('🔥', 'Bazal metabolizma (BMR)', `${fmt(m.bmr)} kcal`, 'Hiç hareket etmeden yaktığın kalori (Mifflin-St Jeor).')}
           ${met('⚡', 'Günlük harcama (TDEE)', `${fmt(m.tdee)} kcal`, `BMR × ${String(p.activity).replace('.', ',')}. Kiloyu korumak için gereken.`)}
           ${met('🧮', 'BMR (Harris-Benedict)', `${fmt(m.bmrHB)} kcal`, 'Karşılaştırma için ikinci formül.')}
@@ -1133,5 +1156,29 @@ document.querySelector('.date-label').addEventListener('click', () => { try { do
 
 let lastWide = isDesktop();
 addEventListener('resize', () => { if (isDesktop() !== lastWide) { lastWide = isDesktop(); render(); } });
+
+/* Mobil klavye: açıkken alt menüyü gizle, alt sayfayı klavyenin üstüne taşı, odaktaki alanı ortala */
+let maxInnerH = innerHeight;
+function onViewport() {
+  const vv = window.visualViewport;
+  maxInnerH = Math.max(maxInnerH, innerHeight);
+  const kb = vv ? Math.max(0, innerHeight - vv.height - vv.offsetTop) : 0;
+  const open = !isDesktop() && (kb > 120 || innerHeight < maxInnerH - 150);
+  document.documentElement.style.setProperty('--kb', `${kb}px`);
+  document.documentElement.style.setProperty('--vvh', `${vv ? vv.height : innerHeight}px`);
+  document.body.classList.toggle('kb-open', open);
+  if (open) revealFocused();
+}
+function revealFocused() {
+  const el = document.activeElement;
+  if (!el || !/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || isDesktop()) return;
+  clearTimeout(revealFocused.t);
+  revealFocused.t = setTimeout(() => el.scrollIntoView({ block: 'center', behavior: 'smooth' }), 80);
+}
+window.visualViewport?.addEventListener('resize', onViewport);
+window.visualViewport?.addEventListener('scroll', onViewport);
+addEventListener('resize', onViewport);
+document.addEventListener('focusin', () => setTimeout(revealFocused, 320));
+document.addEventListener('focusout', () => setTimeout(onViewport, 100));
 
 render();

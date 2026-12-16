@@ -362,7 +362,8 @@ textarea { resize: vertical; line-height: 1.4; }
 .sheet {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 51;
   background: var(--card); border-radius: 24px 24px 0 0; padding: 8px 16px calc(16px + env(safe-area-inset-bottom));
-  max-height: 88vh; max-height: 88dvh; overflow-y: auto; animation: up .25s cubic-bezier(.2, .8, .2, 1);
+  max-height: 88vh; max-height: 88dvh; max-height: calc(var(--vvh, 100dvh) * .9);
+  bottom: var(--kb, 0px); overflow-y: auto; animation: up .25s cubic-bezier(.2, .8, .2, 1);
   display: flex; flex-direction: column; gap: 12px;
 }
 .sheet-handle { width: 40px; height: 5px; border-radius: 99px; background: var(--line); margin: 2px auto 2px; flex-shrink: 0; }
@@ -423,6 +424,18 @@ textarea { resize: vertical; line-height: 1.4; }
 .weight-input { display: flex; align-items: center; justify-content: center; gap: 14px; padding: 10px 0; }
 .weight-input input { width: 140px; text-align: center; font-size: 34px !important; font-weight: 800; padding: 6px !important; }
 .weight-input button { width: 54px; height: 54px; border-radius: 50%; border: 1px solid var(--line); background: var(--card-2); font-size: 24px; cursor: pointer; }
+
+/* ---------- Klavye açıkken ---------- */
+html { scroll-padding-top: 80px; scroll-padding-bottom: 24px; }
+body.kb-open .bottomnav, body.kb-open .fab { display: none; }
+body.kb-open { padding-bottom: 0; }
+
+/* ---------- Günün sonucu cümlesi ---------- */
+.headline { padding: 14px 16px; border-radius: 16px; font-size: 16px; line-height: 1.45; background: var(--card-2); }
+.headline.good { background: var(--brand-soft); }
+.headline.good b { color: var(--brand); }
+.headline.bad { background: var(--red-soft); }
+.headline.bad b { color: var(--red); }
 
 /* ---------- Toast ---------- */
 .toast {
