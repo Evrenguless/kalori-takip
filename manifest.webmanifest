@@ -1,0 +1,13 @@
+{
+  "name": "Kalori Takip",
+  "short_name": "Kalori",
+  "description": "Kalori, aktivite ve kilo takibi",
+  "lang": "tr",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#f2f5f1",
+  "theme_color": "#1f9d55",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

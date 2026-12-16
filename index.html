@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1f9d55">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Kalori Takip">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <title>Kalori Takip</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="appbar">
+    <div class="appbar-inner">
+      <div class="brand"><span class="logo">🥗</span><span class="brand-text">Kalori Takip</span></div>
+      <nav class="topnav" id="topnav"></nav>
+      <div class="datenav" id="datenav">
+        <button class="icon-btn" id="prevDay" aria-label="Önceki gün">‹</button>
+        <label class="date-label"><span id="dateText"></span><input type="date" id="datePick" aria-label="Tarih seç"></label>
+        <button class="icon-btn" id="nextDay" aria-label="Sonraki gün">›</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="app"></main>
+
+  <footer>
+    <p><b>Kaynaklar:</b> BMR — Mifflin-St Jeor (1990), revize Harris-Benedict (1984); vücut yağı — Deurenberg (1991); VKİ — Dünya Sağlık Örgütü;
+      aktivite MET değerleri — Compendium of Physical Activities; besin değerleri — TÜRKOMP, USDA FoodData Central, TÜBER 2022; 1 kg yağ ≈ 7700 kcal.
+      Yapay zekâ tahminleri Groq üzerinden yapılır ve yaklaşıktır.</p>
+    <p>Bilgilendirme amaçlıdır, tıbbi tavsiye değildir. Verilerin yalnızca bu cihazda saklanır.</p>
+  </footer>
+
+  <nav class="bottomnav" id="bottomnav"></nav>
+  <button class="fab hidden" id="fab" aria-label="Ekle"></button>
+  <div id="sheetRoot"></div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="data.js"></script>
+  <script src="groq.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
